@@ -8,3 +8,6 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Pipeline runs
+runs/
