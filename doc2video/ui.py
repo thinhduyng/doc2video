@@ -1,6 +1,6 @@
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -41,7 +41,7 @@ class UI:
         self._print(_line("[*]", "START", "magenta", message))
 
     def done(self, path: str) -> None:
-        message = _pair("P1P3L1N3 C0MPL3T3", path, "green")
+        message = _pair("PIPELINE COMPLETE", path, "green")
         self._print(_line("[*]", "DONE", "magenta", message))
 
     def info(self, label: str, key: str, value: object, style: str = "cyan") -> None:
@@ -54,7 +54,7 @@ class UI:
         self._print(_line("[x]", "ERROR", "red", message))
 
     @contextmanager
-    def progress(self, label: str, message: str) -> Iterator[None]:
+    def progress(self, label: str, message: str) -> Generator[None]:
         """Animate a line while the body runs, then log it with the elapsed time."""
         started = time.monotonic()
 
