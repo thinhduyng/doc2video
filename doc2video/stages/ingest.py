@@ -1,4 +1,4 @@
-"""Stub: split the source document into blocks."""
+"""Stub: split the source files into blocks."""
 
 from pathlib import Path
 
@@ -10,8 +10,11 @@ OUTPUT = "document.json"
 
 
 def run(run_dir: Path, ui: UI) -> None:
-    [source] = (run_dir / SOURCE_DIR).iterdir()
-    block = Block(id="b1", page=1, text=f"Placeholder text for {source.name}.")
-    document = Document(source=source.name, blocks=[block])
+    blocks = []
+    for number, source in enumerate(sorted((run_dir / SOURCE_DIR).iterdir()), start=1):
+        text = f"Placeholder text for {source.name}."
+        blocks.append(Block(id=f"b{number}", source=source.name, page=1, text=text))
+        ui.info("INGEST", "document", source.name)
+    document = Document(blocks=blocks)
     (run_dir / OUTPUT).write_text(document.model_dump_json(indent=2), encoding="utf-8")
-    ui.info("INGEST", "blocks", len(document.blocks))
+    ui.info("INGEST", "blocks", len(blocks))

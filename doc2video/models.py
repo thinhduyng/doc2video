@@ -2,13 +2,17 @@ from pydantic import BaseModel
 
 
 class Block(BaseModel):
+    """A passage of one source file. IDs are unique across the whole run."""
+
     id: str
+    source: str
     page: int
     text: str
 
 
 class Document(BaseModel):
-    source: str
+    """The blocks of every source file in the run."""
+
     blocks: list[Block]
 
 

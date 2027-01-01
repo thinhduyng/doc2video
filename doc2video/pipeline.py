@@ -22,16 +22,16 @@ class PipelineError(Exception):
     """A problem the user can fix, shown without a traceback."""
 
 
-def start(source: Path, ui: UI) -> None:
-    if not source.is_file():
-        raise PipelineError(f"file not found: {source}")
+def start(paths: list[Path], ui: UI) -> None:
+    sources = _find_sources(paths)
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
     run_dir = RUNS_DIR / run_id
     source_dir = run_dir / ingest.SOURCE_DIR
     source_dir.mkdir(parents=True)
-    shutil.copy(source, source_dir)
+    for source in sources:
+        shutil.copy(source, source_dir)
 
-    ui.start(source.name)
+    ui.start(sources[0].name if len(sources) == 1 else f"{len(sources)} documents")
     ui.info("INFO", "run", run_id)
     _run_stages(run_dir, list(STAGES), ui)
 
@@ -52,6 +52,32 @@ def resume(run_id: str, stage: str, ui: UI) -> None:
     ui.start(f"resume {run_id}")
     ui.info("INFO", "from", stage)
     _run_stages(run_dir, names[first:], ui)
+
+
+def _find_sources(paths: list[Path]) -> list[Path]:
+    """Replace each folder with the PDFs directly inside it."""
+    sources: list[Path] = []
+    for path in paths:
+        if path.is_dir():
+            pdfs = sorted(
+                p for p in path.iterdir() if p.is_file() and p.suffix.lower() == ".pdf"
+            )
+            if not pdfs:
+                raise PipelineError(f"no PDF files in folder: {path}")
+            sources += pdfs
+        elif path.is_file():
+            sources.append(path)
+        else:
+            raise PipelineError(f"not found: {path}")
+
+    seen: dict[str, Path] = {}
+    for source in sources:
+        if source.name in seen:
+            raise PipelineError(
+                f"two documents share a name: {seen[source.name]} and {source}"
+            )
+        seen[source.name] = source
+    return sources
 
 
 def _run_stages(run_dir: Path, names: list[str], ui: UI) -> None:
