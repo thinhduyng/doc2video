@@ -12,5 +12,7 @@ wheels/
 # Pipeline runs
 runs/
 
+# Local secrets
+.env
+
 node_modules/
-runs/

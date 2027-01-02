@@ -1,8 +1,11 @@
+import sys
+import types
 import unicodedata
 
 import pytest
 
-from doc2video import llm
+from doc2video import config, llm
+from doc2video.config import ModelType
 from doc2video.models import Block, Claim, Document, PipelineError, Scene, Storyboard
 from doc2video.stages import code, ingest, verify, voice
 from doc2video.ui import UI
@@ -296,3 +299,72 @@ def test_code_stage_raises_after_exhausting_fix_attempts(tmp_path, monkeypatch):
         code.run(run_dir, UI(plain=True))
 
     assert calls == 1 + code.MAX_FIX_ATTEMPTS
+
+
+def test_config_resolves_roles_to_capability_env_vars(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DOC2VIDEO_TEXT_MODEL", "openai/gpt-4o-mini")
+    monkeypatch.setenv("DOC2VIDEO_MULTIMODAL_MODEL", "gemini/gemini-2.5-pro")
+
+    plan_model = config.resolve_role("plan")
+    code_model = config.resolve_role("code")
+    assert plan_model == config.ResolvedModel(
+        type=ModelType.MULTIMODAL, model="gemini/gemini-2.5-pro"
+    )
+    assert code_model == config.ResolvedModel(
+        type=ModelType.TEXT, model="openai/gpt-4o-mini"
+    )
+
+    (tmp_path / "doc2video.toml").write_text('[roles]\nplan = "text"\n', encoding="utf-8")
+    assert config.resolve_role("plan") == config.ResolvedModel(
+        type=ModelType.TEXT, model="openai/gpt-4o-mini"
+    )
+
+
+def test_config_rejects_unknown_model_type(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "doc2video.toml").write_text(
+        '[roles]\nplan = "audio"\n', encoding="utf-8"
+    )
+
+    with pytest.raises(PipelineError):
+        config.resolve_role("plan")
+
+
+def test_plan_storyboard_attaches_pdfs_only_for_multimodal_role(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DOC2VIDEO_TEXT_MODEL", "text-only-model")
+    monkeypatch.setenv("DOC2VIDEO_MULTIMODAL_MODEL", "multimodal-model")
+
+    pdf = tmp_path / "paper.pdf"
+    write_pdf(pdf, ["Key finding."])
+    doc = Document(blocks=[Block(id="b1", source="paper.pdf", page=1, text="Key finding.")])
+    sb = Storyboard(
+        scenes=[
+            Scene(
+                id=1,
+                idea="Idea",
+                visual="Diagram",
+                claims=[Claim(text="c", block_id="b1", quote="Key finding.")],
+            )
+        ]
+    )
+
+    calls: list[dict[str, object]] = []
+
+    def fake_completion(**kwargs):
+        calls.append(kwargs)
+        msg = types.SimpleNamespace(content=sb.model_dump_json())
+        return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
+
+    monkeypatch.setitem(sys.modules, "litellm", types.SimpleNamespace(completion=fake_completion))
+
+    llm.plan_storyboard([pdf], doc, "System prompt")
+    assert calls[0]["model"] == "multimodal-model"
+    assert isinstance(calls[0]["messages"][1]["content"], list)
+    assert calls[0]["messages"][1]["content"][0]["type"] == "file"
+
+    (tmp_path / "doc2video.toml").write_text('[roles]\nplan = "text"\n', encoding="utf-8")
+    llm.plan_storyboard([pdf], doc, "System prompt")
+    assert calls[1]["model"] == "text-only-model"
+    assert isinstance(calls[1]["messages"][1]["content"], str)

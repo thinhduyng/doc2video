@@ -5,9 +5,9 @@ Turns one or more PDF or text documents into a short, silent explainer video (MP
 ```sh
 uv sync
 npm install
-export GEMINI_API_KEY=... # or any LiteLLM provider key
-export DOC2VIDEO_PLAN_MODEL=gemini/gemini-2.5-flash
-export DOC2VIDEO_CODE_MODEL=gemini/gemini-2.5-flash
+cp .env.example .env
+# set your provider API key and DOC2VIDEO_TEXT_MODEL / DOC2VIDEO_MULTIMODAL_MODEL in .env
+# map pipeline roles ("plan", "code") to "text" or "multimodal" in doc2video.toml
 uv run doc2video run paper.pdf
 uv run doc2video run intro.pdf papers/
 uv run doc2video run --resume <id> --from <stage>

@@ -1,27 +1,19 @@
 """Thin boundary adapter for LiteLLM completions."""
 
 import base64
-import os
 import re
 from pathlib import Path
 
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
+from doc2video import config
+from doc2video.config import ModelType
 from doc2video.models import Document, PipelineError, Storyboard
 
 load_dotenv()
 
-DEFAULT_PLAN_MODEL = "gemini/gemini-2.5-flash"
 _CODE_FENCE_RE = re.compile(r"^```(?:[a-zA-Z0-9_-]+)?\s*\n(.*?)\n```\s*$", re.DOTALL)
-
-
-def _plan_model() -> str:
-    return os.environ.get("DOC2VIDEO_PLAN_MODEL") or DEFAULT_PLAN_MODEL
-
-
-def _code_model() -> str:
-    return os.environ.get("DOC2VIDEO_CODE_MODEL") or _plan_model()
 
 
 def _strip_code_fences(text: str) -> str:
@@ -51,11 +43,12 @@ def _format_blocks(document: Document) -> str:
 def plan_storyboard(
     pdf_paths: list[Path], document: Document, system_prompt: str
 ) -> Storyboard:
-    """Call the multimodal planning model and parse its Storyboard JSON."""
+    """Call the planning model and parse its Storyboard JSON."""
     import litellm
 
+    resolved = config.resolve_role("plan")
     formatted_blocks = _format_blocks(document)
-    if pdf_paths:
+    if resolved.type is ModelType.MULTIMODAL and pdf_paths:
         user_content: str | list[dict[str, object]] = [
             {
                 "type": "file",
@@ -72,7 +65,7 @@ def plan_storyboard(
 
     try:
         response = litellm.completion(
-            model=_plan_model(),
+            model=resolved.model,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
@@ -93,9 +86,10 @@ def complete_html(messages: list[dict[str, str]]) -> str:
     """Call the code model and return an HTML document string."""
     import litellm
 
+    resolved = config.resolve_role("code")
     try:
         response = litellm.completion(
-            model=_code_model(),
+            model=resolved.model,
             messages=messages,
         )
     except Exception as error:

@@ -1,0 +1,5 @@
+# Maps each pipeline role to a model capability type ("text" or "multimodal").
+# Set the actual LiteLLM model IDs for each type in .env.
+[roles]
+plan = "multimodal"
+code = "text"
