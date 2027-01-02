@@ -1,6 +1,6 @@
 # doc2video
 
-Turns one or more PDF documents into a short, silent explainer video (MP4) grounded in exact quotes from those documents.
+Turns one or more PDF or text documents into a short, silent explainer video (MP4) grounded in exact quotes from those documents.
 
 ```sh
 uv sync
@@ -14,7 +14,7 @@ uv run doc2video run --resume <id> --from <stage>
 uv run pytest
 ```
 
-Several documents make one video. A folder adds the PDFs directly inside it, not in its
+Several documents make one video. A folder adds the `.pdf`, `.txt`, and `.md` files directly inside it, not in its
 subfolders. Two documents in one run cannot share a file name.
 
 The stages run in this order: `ingest`, `plan`, `verify`, `voice`, `code`, `render`.

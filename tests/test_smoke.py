@@ -74,7 +74,7 @@ def write_pdf(path: Path, pages: list[str]) -> None:
 def _stub_plan_from_blocks(
     pdf_paths: list[Path], document: Document, system_prompt: str
 ) -> Storyboard:
-    assert pdf_paths
+    assert document.blocks
     assert system_prompt.strip()
     return Storyboard(
         scenes=[
@@ -105,7 +105,9 @@ def test_files_and_folders_become_one_video(tmp_path, monkeypatch):
     write_pdf(tmp_path / "intro.pdf", ["Intro finding about transformers."])
     write_pdf(tmp_path / "papers" / "a.pdf", ["Paper A measures latency reduction."])
     write_pdf(tmp_path / "papers" / "B.PDF", ["Paper B compares memory footprint."])
-    (tmp_path / "papers" / "notes.txt").write_text("Ignored non-PDF in folder.")
+    (tmp_path / "papers" / "notes.txt").write_text("Text note on quantization.")
+    (tmp_path / "papers" / "summary.md").write_text("Markdown summary of results.")
+    (tmp_path / "papers" / "figure.png").write_bytes(b"\x89PNG\r\n\x1a\n")
 
     result = CliRunner().invoke(app, ["run", "--plain", "intro.pdf", "papers"])
     assert result.exit_code == 0, result.output
@@ -115,7 +117,36 @@ def test_files_and_folders_become_one_video(tmp_path, monkeypatch):
     sources = {block["id"]: block["source"] for block in blocks}
     scenes = json.loads((run_dir / "verified.json").read_text())["scenes"]
     cited = [sources[claim["block_id"]] for s in scenes for claim in s["claims"]]
-    assert sorted(cited) == ["B.PDF", "a.pdf", "intro.pdf"]
+    assert sorted(cited) == ["B.PDF", "a.pdf", "intro.pdf", "notes.txt", "summary.md"]
+    video = run_dir / "video.mp4"
+    assert video.is_file() and video.stat().st_size > 0
+
+
+def test_text_file_only_run(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    seen_pdf_paths: list[list[Path]] = []
+
+    def stub_plan(
+        pdf_paths: list[Path], document: Document, system_prompt: str
+    ) -> Storyboard:
+        seen_pdf_paths.append(pdf_paths)
+        return _stub_plan_from_blocks(pdf_paths, document, system_prompt)
+
+    monkeypatch.setattr(llm, "plan_storyboard", stub_plan)
+    monkeypatch.setattr(llm, "complete_html", lambda messages: VALID_HTML)
+
+    (tmp_path / "notes.txt").write_text(
+        "Sparse attention cuts memory from quadratic to linear.", encoding="utf-8"
+    )
+
+    result = CliRunner().invoke(app, ["run", "--plain", "notes.txt"])
+    assert result.exit_code == 0, result.output
+    assert seen_pdf_paths == [[]]
+
+    [run_dir] = (tmp_path / "runs").iterdir()
+    [block] = json.loads((run_dir / "document.json").read_text())["blocks"]
+    assert block["source"] == "notes.txt"
+    assert "Sparse attention" in block["text"]
     video = run_dir / "video.mp4"
     assert video.is_file() and video.stat().st_size > 0
 

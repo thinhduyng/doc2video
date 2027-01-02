@@ -23,7 +23,9 @@ def main() -> None:
 def run(
     sources: Annotated[
         list[Path] | None,
-        typer.Argument(help="Documents, or folders of PDFs, to combine in one video."),
+        typer.Argument(
+            help="Documents (PDF or text), or folders of them, to combine in one video."
+        ),
     ] = None,
     resume: Annotated[str | None, typer.Option(help="ID of a run to restart.")] = None,
     from_stage: Annotated[

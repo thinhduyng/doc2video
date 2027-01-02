@@ -1,6 +1,6 @@
 You are planning a short, silent visual explainer video grounded strictly in the provided source document(s).
 
-Read the attached PDF(s) and the extracted text blocks with their block IDs below.
+Read any attached PDF(s) and the source text blocks with their block IDs below.
 Produce a storyboard of 4 to 6 scenes that visually explains the core ideas of the document(s).
 
 Rules:

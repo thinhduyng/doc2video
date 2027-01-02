@@ -8,6 +8,7 @@ from doc2video.stages import code, ingest, plan, render, verify, voice
 from doc2video.ui import UI
 
 RUNS_DIR = Path("runs")
+SUPPORTED_SUFFIXES = frozenset({".pdf", ".txt", ".md"})
 
 STAGES = {
     "ingest": ingest,
@@ -52,16 +53,18 @@ def resume(run_id: str, stage: str, ui: UI) -> None:
 
 
 def _find_sources(paths: list[Path]) -> list[Path]:
-    """Replace each folder with the PDFs directly inside it."""
+    """Replace each folder with the supported documents directly inside it."""
     sources: list[Path] = []
     for path in paths:
         if path.is_dir():
-            pdfs = sorted(
-                p for p in path.iterdir() if p.is_file() and p.suffix.lower() == ".pdf"
+            docs = sorted(
+                p
+                for p in path.iterdir()
+                if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES
             )
-            if not pdfs:
-                raise PipelineError(f"no PDF files in folder: {path}")
-            sources += pdfs
+            if not docs:
+                raise PipelineError(f"no PDF or text files in folder: {path}")
+            sources += docs
         elif path.is_file():
             sources.append(path)
         else:

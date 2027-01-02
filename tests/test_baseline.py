@@ -39,6 +39,16 @@ def test_ingest_raises_when_no_extractable_text(tmp_path):
         ingest.run(run_dir, UI(plain=True))
 
 
+def test_ingest_raises_on_invalid_utf8_text_file(tmp_path):
+    run_dir = tmp_path / "run"
+    source_dir = run_dir / ingest.SOURCE_DIR
+    source_dir.mkdir(parents=True)
+    (source_dir / "bad.txt").write_bytes(b"\xff\xfe\x00\x01")
+
+    with pytest.raises(PipelineError):
+        ingest.run(run_dir, UI(plain=True))
+
+
 def test_verify_filters_scenes_and_normalizes_whitespace():
     doc = Document(
         blocks=[

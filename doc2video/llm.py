@@ -54,19 +54,21 @@ def plan_storyboard(
     """Call the multimodal planning model and parse its Storyboard JSON."""
     import litellm
 
-    user_content: list[dict[str, object]] = []
-    for path in pdf_paths:
-        b64 = base64.b64encode(path.read_bytes()).decode("ascii")
-        user_content.append(
+    formatted_blocks = _format_blocks(document)
+    if pdf_paths:
+        user_content: str | list[dict[str, object]] = [
             {
                 "type": "file",
                 "file": {
-                    "file_data": f"data:application/pdf;base64,{b64}",
+                    "file_data": f"data:application/pdf;base64,{base64.b64encode(path.read_bytes()).decode('ascii')}",
                     "filename": path.name,
                 },
             }
-        )
-    user_content.append({"type": "text", "text": _format_blocks(document)})
+            for path in pdf_paths
+        ]
+        user_content.append({"type": "text", "text": formatted_blocks})
+    else:
+        user_content = formatted_blocks
 
     try:
         response = litellm.completion(

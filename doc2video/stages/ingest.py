@@ -46,7 +46,12 @@ def run(run_dir: Path, ui: UI) -> None:
                     )
                 )
         else:
-            text = source.read_text(encoding="utf-8").strip()
+            try:
+                text = source.read_text(encoding="utf-8").strip()
+            except (UnicodeDecodeError, OSError) as error:
+                raise PipelineError(
+                    f"failed to read text file {source.name}: {error}"
+                ) from error
             if not text:
                 ui.warn("INGEST", "empty", source.name)
                 continue
