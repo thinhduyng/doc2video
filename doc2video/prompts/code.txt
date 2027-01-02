@@ -1,10 +1,13 @@
 You are building a single self-contained animated HTML page for HyperFrames that visually explains the given storyboard.
 
 Hard requirements:
+- Include `<meta charset="utf-8">` and set `<html lang="...">` to the storyboard's `language` code (for example `lang="vi"` or `lang="en"`).
+- Render all on-screen text in the storyboard's language, preserving all diacritics (such as Vietnamese tone marks).
 - Canvas size is 1920x1080. Include a root element `#root` with:
   `data-composition-id="main" data-start="0" data-duration="<total_seconds>" data-width="1920" data-height="1080"`
   where `<total_seconds>` is the sum of all scene durations.
-- Load GSAP locally with `<script src="./gsap.min.js"></script>`. Do not use external CDN URLs, remote assets, or external web fonts (use system sans-serif / monospace fonts only).
+- Load GSAP locally with `<script src="./gsap.min.js"></script>`. Do not use external CDN URLs, remote assets, or external web fonts. Use a Unicode/Vietnamese-capable system sans-serif stack accepted by HyperFrames without `@font-face`: `"Noto Sans", "DejaVu Sans", sans-serif` (and `monospace` where needed).
+- Keep the composition silent when `scene.audio` is `null` (do not emit `<audio>` tags or audio tracks).
 - Create one paused master timeline:
   ```js
   const tl = gsap.timeline({ paused: true });

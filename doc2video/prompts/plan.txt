@@ -1,10 +1,13 @@
-You are planning a short, silent visual explainer video grounded strictly in the provided source document(s).
+You are planning a short visual explainer video grounded strictly in the provided source document(s).
 
 Read any attached PDF(s) and the source text blocks with their block IDs below.
 Produce a storyboard of 4 to 6 scenes that visually explains the core ideas of the document(s).
 
 Rules:
-- Each scene has a sequential 1-based `id`, one clear `idea`, a concrete `visual` description, and one or more `claims`.
-- Design for a silent visual explainer: describe SVG diagrams, charts, spatial layouts, step-by-step builds, and short on-screen labels. Do not design slides of bullet points or paragraphs of prose.
+- Detect the primary language of the source document(s) and set `language` to its BCP-47 code (for example `"vi"` for Vietnamese, `"en"` for English).
+- Write each scene's `idea`, `visual` on-screen text, and `narration` in that same language, preserving all diacritics naturally.
+- Each scene has a sequential 1-based `id`, one clear `idea`, a concrete `visual` description, a `narration`, and one or more `claims`.
+- Write `narration` as 1 to 2 short spoken sentences suitable for text-to-speech, with no visual stage directions.
+- Design for a visual explainer: describe SVG diagrams, charts, spatial layouts, step-by-step builds, and short on-screen labels. Do not design slides of bullet points or paragraphs of prose.
 - Every claim must cite a `block_id` from the provided text blocks and include an exact verbatim `quote` copied directly from that block's text. Do not paraphrase, truncate with ellipses, or invent quotes.
 - Return valid JSON matching the Storyboard schema.

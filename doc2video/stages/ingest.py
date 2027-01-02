@@ -1,5 +1,6 @@
 """Extract text blocks from each source document."""
 
+import unicodedata
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -17,7 +18,7 @@ def _extract_pdf_pages(source: Path) -> list[tuple[int, str]]:
         reader = PdfReader(source)
         pages: list[tuple[int, str]] = []
         for page_num, page in enumerate(reader.pages, start=1):
-            text = (page.extract_text() or "").strip()
+            text = unicodedata.normalize("NFC", page.extract_text() or "").strip()
             if text:
                 pages.append((page_num, text))
         return pages
@@ -47,7 +48,9 @@ def run(run_dir: Path, ui: UI) -> None:
                 )
         else:
             try:
-                text = source.read_text(encoding="utf-8").strip()
+                text = unicodedata.normalize(
+                    "NFC", source.read_text(encoding="utf-8")
+                ).strip()
             except (UnicodeDecodeError, OSError) as error:
                 raise PipelineError(
                     f"failed to read text file {source.name}: {error}"

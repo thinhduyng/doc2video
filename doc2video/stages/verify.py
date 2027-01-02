@@ -1,5 +1,6 @@
 """Keep only scenes whose claims are backed by exact quotes in their cited blocks."""
 
+import unicodedata
 from pathlib import Path
 
 from doc2video.models import Document, PipelineError, Scene, Storyboard
@@ -10,7 +11,7 @@ OUTPUT = "verified.json"
 
 
 def _normalize(text: str) -> str:
-    return " ".join(text.split())
+    return " ".join(unicodedata.normalize("NFC", text).split())
 
 
 def verify_storyboard(
@@ -50,7 +51,10 @@ def run(run_dir: Path, ui: UI) -> None:
     if not supported:
         raise PipelineError("no scenes survived quote verification")
     (run_dir / OUTPUT).write_text(
-        Storyboard(scenes=supported).model_dump_json(indent=2), encoding="utf-8"
+        Storyboard(language=storyboard.language, scenes=supported).model_dump_json(
+            indent=2
+        ),
+        encoding="utf-8",
     )
     ui.info(
         "VERIFY",

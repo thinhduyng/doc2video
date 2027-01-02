@@ -27,6 +27,7 @@ def run(run_dir: Path, ui: UI) -> None:
         {
             "role": "user",
             "content": (
+                f"Language: {storyboard.language}\n"
                 f"Total duration: {total_seconds:g}s\n\n"
                 f"{storyboard.model_dump_json(indent=2)}"
             ),

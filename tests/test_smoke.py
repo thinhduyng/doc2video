@@ -180,3 +180,103 @@ def test_full_run_then_resume(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert video.is_file() and video.stat().st_size > 0
     assert "INGEST" not in result.output
+
+
+VALID_VI_HTML = """<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0f172a;
+    color: #f8fafc;
+    font-family: "Noto Sans", "DejaVu Sans", sans-serif;
+    overflow: hidden;
+  }
+  #root { width: 1920px; height: 1080px; position: relative; background: #0f172a; }
+  h1 { position: absolute; left: 120px; top: 120px; font-size: 64px; color: #f8fafc; }
+  svg { position: absolute; left: 120px; top: 260px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="1920" data-height="1080">
+  <h1 id="title">Cơ chế tự chú ý thưa</h1>
+  <svg width="700" height="220" viewBox="0 0 700 220">
+    <rect id="bar" x="0" y="60" width="140" height="80" rx="12" fill="#38bdf8" />
+    <text x="0" y="190" fill="#e2e8f0" font-size="32">Bộ nhớ tuyến tính</text>
+  </svg>
+</div>
+<script src="./gsap.min.js"></script>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.to("#bar", { attr: { width: 520 }, duration: 1.5, ease: "power2.out" }, 0);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["main"] = tl;
+  tl.seek(0);
+</script>
+</body>
+</html>
+"""
+
+
+def test_vietnamese_end_to_end_run(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    source_text = "Cơ chế tự chú ý thưa giúp giảm bộ nhớ từ bậc hai xuống tuyến tính."
+    narration = "Cơ chế tự chú ý thưa cắt giảm đáng kể bộ nhớ khi xử lý văn bản dài."
+    seen_code_messages: list[list[dict[str, str]]] = []
+
+    def stub_plan(
+        pdf_paths: list[Path], document: Document, system_prompt: str
+    ) -> Storyboard:
+        [block] = document.blocks
+        return Storyboard(
+            language="vi",
+            scenes=[
+                Scene(
+                    id=1,
+                    idea="Giảm bộ nhớ bằng cơ chế tự chú ý thưa",
+                    visual="Biểu đồ thanh SVG so sánh bộ nhớ bậc hai và tuyến tính.",
+                    narration=narration,
+                    claims=[
+                        Claim(
+                            text="Cơ chế tự chú ý thưa giảm bộ nhớ xuống tuyến tính",
+                            block_id=block.id,
+                            quote=block.text,
+                        )
+                    ],
+                    seconds=2.0,
+                )
+            ],
+        )
+
+    def stub_complete_html(messages: list[dict[str, str]]) -> str:
+        seen_code_messages.append(messages)
+        return VALID_VI_HTML
+
+    monkeypatch.setattr(llm, "plan_storyboard", stub_plan)
+    monkeypatch.setattr(llm, "complete_html", stub_complete_html)
+
+    (tmp_path / "ghi_chu.txt").write_text(source_text, encoding="utf-8")
+
+    result = CliRunner().invoke(app, ["run", "--plain", "ghi_chu.txt"])
+    assert result.exit_code == 0, result.output
+
+    [run_dir] = (tmp_path / "runs").iterdir()
+    verified = Storyboard.model_validate_json(
+        (run_dir / "verified.json").read_text(encoding="utf-8")
+    )
+    voiced = Storyboard.model_validate_json(
+        (run_dir / "voiced.json").read_text(encoding="utf-8")
+    )
+    assert verified.language == "vi"
+    assert verified.scenes[0].narration == narration
+    assert voiced.language == "vi"
+    assert voiced.scenes[0].narration == narration
+    assert voiced.scenes[0].audio is None
+    assert "Language: vi" in seen_code_messages[0][1]["content"]
+    html = (run_dir / "index.html").read_text(encoding="utf-8")
+    assert '<html lang="vi">' in html
+    assert "Cơ chế tự chú ý thưa" in html
+    video = run_dir / "video.mp4"
+    assert video.is_file() and video.stat().st_size > 0

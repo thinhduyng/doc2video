@@ -1,3 +1,5 @@
+import unicodedata
+
 import pytest
 
 from doc2video import llm
@@ -37,6 +39,23 @@ def test_ingest_raises_when_no_extractable_text(tmp_path):
 
     with pytest.raises(PipelineError):
         ingest.run(run_dir, UI(plain=True))
+
+
+def test_ingest_normalizes_nfd_vietnamese_to_nfc(tmp_path):
+    run_dir = tmp_path / "run"
+    source_dir = run_dir / ingest.SOURCE_DIR
+    source_dir.mkdir(parents=True)
+    nfc_text = "Cơ chế tự chú ý giúp mô hình xử lý tiếng Việt chính xác hơn."
+    nfd_text = unicodedata.normalize("NFD", nfc_text)
+    assert nfd_text != nfc_text
+    (source_dir / "vi.txt").write_text(nfd_text, encoding="utf-8")
+
+    ingest.run(run_dir, UI(plain=True))
+
+    doc = Document.model_validate_json((run_dir / ingest.OUTPUT).read_text(encoding="utf-8"))
+    assert len(doc.blocks) == 1
+    assert doc.blocks[0].text == nfc_text
+    assert unicodedata.is_normalized("NFC", doc.blocks[0].text)
 
 
 def test_ingest_raises_on_invalid_utf8_text_file(tmp_path):
@@ -112,6 +131,47 @@ def test_verify_filters_scenes_and_normalizes_whitespace():
     assert [scene.id for scene in dropped] == [2, 3, 4, 5]
 
 
+def test_verify_matches_nfc_quote_against_nfd_block_and_preserves_language(tmp_path):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    nfc_text = "Kiến trúc Transformer thay thế mạng hồi quy bằng cơ chế tự chú ý."
+    nfd_text = unicodedata.normalize("NFD", nfc_text)
+    narration = "Transformer thay thế mạng hồi quy bằng cơ chế tự chú ý."
+    doc = Document(
+        blocks=[Block(id="b1", source="bao_cao.pdf", page=1, text=nfd_text)]
+    )
+    sb = Storyboard(
+        language="vi",
+        scenes=[
+            Scene(
+                id=1,
+                idea="Cơ chế tự chú ý trong Transformer",
+                visual="Sơ đồ SVG minh họa kết nối chú ý giữa các từ.",
+                narration=narration,
+                claims=[
+                    Claim(
+                        text="Transformer dùng cơ chế tự chú ý",
+                        block_id="b1",
+                        quote=nfc_text,
+                    )
+                ],
+            )
+        ],
+    )
+    (run_dir / ingest.OUTPUT).write_text(doc.model_dump_json(), encoding="utf-8")
+    (run_dir / "storyboard.json").write_text(sb.model_dump_json(), encoding="utf-8")
+
+    verify.run(run_dir, UI(plain=True))
+
+    verified = Storyboard.model_validate_json(
+        (run_dir / verify.OUTPUT).read_text(encoding="utf-8")
+    )
+    assert verified.language == "vi"
+    assert len(verified.scenes) == 1
+    assert verified.scenes[0].narration == narration
+    assert verified.scenes[0].audio is None
+
+
 def test_verify_run_raises_when_all_scenes_dropped(tmp_path):
     run_dir = tmp_path / "run"
     run_dir.mkdir()
@@ -137,28 +197,39 @@ def test_voice_sets_default_seconds_only_when_missing(tmp_path):
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     sb = Storyboard(
+        language="vi",
         scenes=[
             Scene(
                 id=1,
                 idea="Unset duration",
                 visual="SVG",
+                narration="Câu thuyết minh thứ nhất.",
                 claims=[Claim(text="c", block_id="b1", quote="q")],
             ),
             Scene(
                 id=2,
                 idea="Preset duration",
                 visual="SVG",
+                narration="Câu thuyết minh thứ hai.",
                 claims=[Claim(text="c", block_id="b1", quote="q")],
                 seconds=3.5,
             ),
-        ]
+        ],
     )
-    (run_dir / verify.OUTPUT).write_text(sb.model_dump_json())
+    (run_dir / verify.OUTPUT).write_text(sb.model_dump_json(), encoding="utf-8")
 
     voice.run(run_dir, UI(plain=True))
 
-    voiced = Storyboard.model_validate_json((run_dir / voice.OUTPUT).read_text())
+    voiced = Storyboard.model_validate_json(
+        (run_dir / voice.OUTPUT).read_text(encoding="utf-8")
+    )
+    assert voiced.language == "vi"
     assert [s.seconds for s in voiced.scenes] == [voice.DEFAULT_SCENE_SECONDS, 3.5]
+    assert [s.narration for s in voiced.scenes] == [
+        "Câu thuyết minh thứ nhất.",
+        "Câu thuyết minh thứ hai.",
+    ]
+    assert all(s.audio is None for s in voiced.scenes)
 
 
 def test_code_stage_fix_loop_with_real_hyperframes_check(tmp_path, monkeypatch):

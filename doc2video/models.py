@@ -32,9 +32,12 @@ class Scene(BaseModel):
     id: int
     idea: str
     visual: str
+    narration: str = ""
     claims: list[Claim]
     seconds: float | None = None
+    audio: str | None = None
 
 
 class Storyboard(BaseModel):
+    language: str = "en"
     scenes: list[Scene]
