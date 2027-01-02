@@ -1,12 +1,40 @@
-"""Stub: keep only scenes whose quotes all appear in the blocks they cite."""
+"""Keep only scenes whose claims are backed by exact quotes in their cited blocks."""
 
 from pathlib import Path
 
-from doc2video.models import Document, Storyboard
+from doc2video.models import Document, PipelineError, Scene, Storyboard
 from doc2video.stages import ingest, plan
 from doc2video.ui import UI
 
 OUTPUT = "verified.json"
+
+
+def _normalize(text: str) -> str:
+    return " ".join(text.split())
+
+
+def verify_storyboard(
+    document: Document, storyboard: Storyboard
+) -> tuple[list[Scene], list[Scene]]:
+    blocks = {block.id: _normalize(block.text) for block in document.blocks}
+    supported: list[Scene] = []
+    dropped: list[Scene] = []
+    for scene in storyboard.scenes:
+        if not scene.claims:
+            dropped.append(scene)
+            continue
+        ok = True
+        for claim in scene.claims:
+            quote = _normalize(claim.quote)
+            block_text = blocks.get(claim.block_id)
+            if not quote or block_text is None or quote not in block_text:
+                ok = False
+                break
+        if ok:
+            supported.append(scene)
+        else:
+            dropped.append(scene)
+    return supported, dropped
 
 
 def run(run_dir: Path, ui: UI) -> None:
@@ -16,13 +44,11 @@ def run(run_dir: Path, ui: UI) -> None:
     storyboard = Storyboard.model_validate_json(
         (run_dir / plan.OUTPUT).read_text(encoding="utf-8")
     )
-    blocks = {block.id: block.text for block in document.blocks}
-    supported = []
-    for scene in storyboard.scenes:
-        if all(claim.quote in blocks.get(claim.block_id, "") for claim in scene.claims):
-            supported.append(scene)
-        else:
-            ui.warn("VERIFY", "unsupported", f"scene {scene.id}")
+    supported, dropped = verify_storyboard(document, storyboard)
+    for scene in dropped:
+        ui.warn("VERIFY", "unsupported", f"scene {scene.id}")
+    if not supported:
+        raise PipelineError("no scenes survived quote verification")
     (run_dir / OUTPUT).write_text(
         Storyboard(scenes=supported).model_dump_json(indent=2), encoding="utf-8"
     )

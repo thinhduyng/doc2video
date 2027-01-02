@@ -1,11 +1,13 @@
 # doc2video
 
-Turns one or more documents into a short video grounded in them.
-
-This is a skeleton. Every stage is a stub that writes placeholder output.
+Turns one or more PDF documents into a short, silent explainer video (MP4) grounded in exact quotes from those documents.
 
 ```sh
 uv sync
+npm install
+export GEMINI_API_KEY=... # or any LiteLLM provider key
+export DOC2VIDEO_PLAN_MODEL=gemini/gemini-2.5-flash
+export DOC2VIDEO_CODE_MODEL=gemini/gemini-2.5-flash
 uv run doc2video run paper.pdf
 uv run doc2video run intro.pdf papers/
 uv run doc2video run --resume <id> --from <stage>

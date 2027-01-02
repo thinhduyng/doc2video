@@ -3,6 +3,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+from doc2video.models import PipelineError
 from doc2video.stages import code, ingest, plan, render, verify, voice
 from doc2video.ui import UI
 
@@ -16,10 +17,6 @@ STAGES = {
     "code": code,
     "render": render,
 }
-
-
-class PipelineError(Exception):
-    """A problem the user can fix, shown without a traceback."""
 
 
 def start(paths: list[Path], ui: UI) -> None:

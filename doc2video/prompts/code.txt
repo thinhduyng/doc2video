@@ -1,0 +1,20 @@
+You are building a single self-contained animated HTML page for HyperFrames that visually explains the given storyboard.
+
+Hard requirements:
+- Canvas size is 1920x1080. Include a root element `#root` with:
+  `data-composition-id="main" data-start="0" data-duration="<total_seconds>" data-width="1920" data-height="1080"`
+  where `<total_seconds>` is the sum of all scene durations.
+- Load GSAP locally with `<script src="./gsap.min.js"></script>`. Do not use external CDN URLs, remote assets, or external web fonts (use system sans-serif / monospace fonts only).
+- Create one paused master timeline:
+  ```js
+  const tl = gsap.timeline({ paused: true });
+  // add all scene animations at explicit timestamps
+  window.__timelines = window.__timelines || {};
+  window.__timelines["main"] = tl;
+  tl.seek(0);
+  ```
+- Time each scene strictly to its `seconds` duration in order, with clean transitions. Hide each scene completely (`autoAlpha: 0` or `opacity: 0; visibility: hidden`) before the next scene appears so text never overlaps between scenes.
+- Make the first scene's key visual and title already visible at `t = 0` (do not start on an empty frame).
+- Visually explain each scene using crisp SVG diagrams, charts, callouts, and step-by-step builds with short, high-contrast on-screen text (WCAG AA contrast) inside safe margins (at least 80px from edges).
+
+Output ONLY the complete HTML document starting with `<!DOCTYPE html>`. No markdown fences or commentary.

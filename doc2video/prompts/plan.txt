@@ -1,0 +1,10 @@
+You are planning a short, silent visual explainer video grounded strictly in the provided source document(s).
+
+Read the attached PDF(s) and the extracted text blocks with their block IDs below.
+Produce a storyboard of 4 to 6 scenes that visually explains the core ideas of the document(s).
+
+Rules:
+- Each scene has a sequential 1-based `id`, one clear `idea`, a concrete `visual` description, and one or more `claims`.
+- Design for a silent visual explainer: describe SVG diagrams, charts, spatial layouts, step-by-step builds, and short on-screen labels. Do not design slides of bullet points or paragraphs of prose.
+- Every claim must cite a `block_id` from the provided text blocks and include an exact verbatim `quote` copied directly from that block's text. Do not paraphrase, truncate with ellipses, or invent quotes.
+- Return valid JSON matching the Storyboard schema.

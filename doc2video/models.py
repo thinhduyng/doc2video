@@ -1,6 +1,10 @@
 from pydantic import BaseModel
 
 
+class PipelineError(Exception):
+    """A problem the user can fix, shown without a traceback."""
+
+
 class Block(BaseModel):
     """A passage of one source file. IDs are unique across the whole run."""
 
@@ -26,7 +30,8 @@ class Claim(BaseModel):
 
 class Scene(BaseModel):
     id: int
-    narration: str
+    idea: str
+    visual: str
     claims: list[Claim]
     seconds: float | None = None
 

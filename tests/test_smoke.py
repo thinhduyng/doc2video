@@ -1,17 +1,113 @@
 import json
+from pathlib import Path
 
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from typer.testing import CliRunner
 
+from doc2video import llm
 from doc2video.cli import app
+from doc2video.models import Claim, Document, Scene, Storyboard
+
+VALID_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f172a; color: #f8fafc; font-family: sans-serif; overflow: hidden; }
+  #root { width: 1920px; height: 1080px; position: relative; background: #0f172a; }
+  h1 { position: absolute; left: 120px; top: 120px; font-size: 72px; color: #f8fafc; }
+  svg { position: absolute; left: 120px; top: 260px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="1920" data-height="1080">
+  <h1 id="title">Grounded Explainer</h1>
+  <svg width="600" height="200" viewBox="0 0 600 200">
+    <rect id="bar" x="0" y="60" width="120" height="80" rx="12" fill="#38bdf8" />
+  </svg>
+</div>
+<script src="./gsap.min.js"></script>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.to("#bar", { attr: { width: 480 }, duration: 1.5, ease: "power2.out" }, 0);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["main"] = tl;
+  tl.seek(0);
+</script>
+</body>
+</html>
+"""
+
+
+def write_pdf(path: Path, pages: list[str]) -> None:
+    writer = PdfWriter()
+    for text in pages:
+        page = writer.add_blank_page(width=612, height=792)
+        if not text:
+            continue
+        font = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+        font_ref = writer._add_object(font)
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font_ref})}
+        )
+        lines = text.splitlines()
+        ops = ["BT", "/F1 12 Tf", "72 720 Td", "16 TL"]
+        for index, line in enumerate(lines):
+            escaped = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            ops.append(f"({escaped}) Tj" if index == 0 else f"T* ({escaped}) Tj")
+        ops.append("ET")
+        stream = DecodedStreamObject()
+        stream.set_data("\n".join(ops).encode("latin-1"))
+        page[NameObject("/Contents")] = writer._add_object(stream)
+    with path.open("wb") as handle:
+        writer.write(handle)
+
+
+def _stub_plan_from_blocks(
+    pdf_paths: list[Path], document: Document, system_prompt: str
+) -> Storyboard:
+    assert pdf_paths
+    assert system_prompt.strip()
+    return Storyboard(
+        scenes=[
+            Scene(
+                id=index,
+                idea=f"Explain {block.source}",
+                visual="Animated SVG bar chart highlighting the key finding.",
+                claims=[
+                    Claim(
+                        text=f"Key claim from {block.source}",
+                        block_id=block.id,
+                        quote=block.text,
+                    )
+                ],
+                seconds=2.0,
+            )
+            for index, block in enumerate(document.blocks, start=1)
+        ]
+    )
 
 
 def test_files_and_folders_become_one_video(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "papers").mkdir()
-    for name in ["intro.pdf", "papers/a.pdf", "papers/B.PDF", "papers/notes.txt"]:
-        (tmp_path / name).write_bytes(b"dummy")
+    monkeypatch.setattr(llm, "plan_storyboard", _stub_plan_from_blocks)
+    monkeypatch.setattr(llm, "complete_html", lambda messages: VALID_HTML)
 
-    result = CliRunner().invoke(app, ["run", "intro.pdf", "papers"])
+    (tmp_path / "papers").mkdir()
+    write_pdf(tmp_path / "intro.pdf", ["Intro finding about transformers."])
+    write_pdf(tmp_path / "papers" / "a.pdf", ["Paper A measures latency reduction."])
+    write_pdf(tmp_path / "papers" / "B.PDF", ["Paper B compares memory footprint."])
+    (tmp_path / "papers" / "notes.txt").write_text("Ignored non-PDF in folder.")
+
+    result = CliRunner().invoke(app, ["run", "--plain", "intro.pdf", "papers"])
     assert result.exit_code == 0, result.output
 
     [run_dir] = (tmp_path / "runs").iterdir()
@@ -20,14 +116,19 @@ def test_files_and_folders_become_one_video(tmp_path, monkeypatch):
     scenes = json.loads((run_dir / "verified.json").read_text())["scenes"]
     cited = [sources[claim["block_id"]] for s in scenes for claim in s["claims"]]
     assert sorted(cited) == ["B.PDF", "a.pdf", "intro.pdf"]
+    video = run_dir / "video.mp4"
+    assert video.is_file() and video.stat().st_size > 0
 
 
 def test_full_run_then_resume(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "paper.pdf").write_bytes(b"dummy")
+    monkeypatch.setattr(llm, "plan_storyboard", _stub_plan_from_blocks)
+    monkeypatch.setattr(llm, "complete_html", lambda messages: VALID_HTML)
+
+    write_pdf(tmp_path / "paper.pdf", ["Attention layers scale quadratically with length."])
     cli = CliRunner()
 
-    result = cli.invoke(app, ["run", "paper.pdf"])
+    result = cli.invoke(app, ["run", "--plain", "paper.pdf"])
     assert result.exit_code == 0, result.output
 
     [run_dir] = (tmp_path / "runs").iterdir()
@@ -36,11 +137,15 @@ def test_full_run_then_resume(tmp_path, monkeypatch):
     [claim] = scene["claims"]
     assert claim["block_id"] == block["id"]
     assert claim["quote"] in block["text"]
-    video = run_dir / "video.txt"
-    assert "scene_1" in video.read_text()
+    assert (run_dir / "index.html").is_file()
+    assert (run_dir / "gsap.min.js").is_file()
+    video = run_dir / "video.mp4"
+    assert video.is_file() and video.stat().st_size > 0
 
     video.unlink()
-    result = cli.invoke(app, ["run", "--resume", run_dir.name, "--from", "render"])
+    result = cli.invoke(
+        app, ["run", "--plain", "--resume", run_dir.name, "--from", "render"]
+    )
     assert result.exit_code == 0, result.output
-    assert "scene_1" in video.read_text()
+    assert video.is_file() and video.stat().st_size > 0
     assert "INGEST" not in result.output

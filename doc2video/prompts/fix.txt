@@ -1,0 +1,7 @@
+The HTML page you generated failed `hyperframes check` with the following errors:
+
+{errors}
+
+Fix every error while keeping the 1920x1080 HyperFrames contract (`#root` with `data-composition-id="main"`, `data-start="0"`, `data-duration`, `data-width="1920"`, `data-height="1080"`, local `./gsap.min.js`, paused `gsap.timeline`, `window.__timelines["main"] = tl`, `tl.seek(0)`).
+
+Output ONLY the complete fixed HTML document starting with `<!DOCTYPE html>`. No markdown fences or commentary.
